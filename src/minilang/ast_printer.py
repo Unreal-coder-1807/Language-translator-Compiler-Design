@@ -14,6 +14,7 @@ def format_ast(program: ast.Program) -> str:
         node, depth = pending.pop()
         label, children = _describe(node)
         lines.append(f"{'  ' * depth}{label}")
+        # Push the last child first so the stack visits children in source order.
         pending.extend((child, depth + 1) for child in reversed(children))
     return "\n".join(lines)
 

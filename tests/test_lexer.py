@@ -74,6 +74,14 @@ def test_comments_end_at_newline_or_eof():
     ]
 
 
+@pytest.mark.parametrize(
+    ("source", "line", "col"),
+    [("", 1, 1), ("// one\r\n// two", 2, 7)],
+)
+def test_empty_and_comment_only_inputs_emit_just_eof(source, line, col):
+    assert tokenize(source) == [Token(tokens.EOF, "", line, col)]
+
+
 def test_keywords_require_a_full_identifier_match():
     assert tokenize("integer int int_2") == [
         Token(tokens.IDENT, "integer", 1, 1),

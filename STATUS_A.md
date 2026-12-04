@@ -12,9 +12,15 @@ Session A3 implements L1–L5 in `analyze`. It annotates expressions, checks blo
 
 Session A4 implements L6 and L7 and merges them into `analyze` in source order. All 208 tests pass, including 46 new lint checks covering 18 paired fixtures and the four runnable examples. Three A3 semantic cases now check for the exact L7 warning.
 
+Session A5 completes Part A for Integration I1.
+
+- Hardened parsing, semantic checks and lint evaluation against deep nesting and long expression chains. Added public docstrings and comments on the traversal and scope logic.
+- Added regression coverage for empty and comment-only input, deep blocks and expressions, long chains, end-of-file errors, rejected shadowing, reads in their own assignment and mixed diagnostics in source order. All five shared source examples parse, render and return their expected diagnostics. `pytest -q` passes all 220 tests with `src` on the import path.
+- Wrote the local `docs/report/part_a.md` with 16 test cases and captured front-end output. The report is ignored in the Device 1 checkout and stays there for report assembly.
+
 ## Next
 
-Review A4 for commit, then verify that the pipeline handles warning-only programs during integration.
+Integration I1 can connect the Part A entry points to Part B and check that warning-only examples continue to TAC generation while semantic errors stop the pipeline.
 
 ## Notes for the other side
 
@@ -22,6 +28,8 @@ Device 2 can now use `minilang.parser.parse(source)` to build real ASTs for TAC 
 Device 2 can call `minilang.semantic.analyze(program)` on the parsed tree before TAC generation. It fills expression types in place and returns diagnostics. L5 counts a preceding assignment inside a branch or loop even when that block may never execute.
 
 `analyze` reports lint warnings alongside semantic errors. The pipeline can use `Diagnostic.severity == "error"` to decide whether to stop before lowering. `minilang.lint.run_lint(program)` returns only L6 and L7 warnings.
+
+`parse` and `analyze` support the stress cases covered by Part A. I1 should verify TAC lowering on any similarly deep input it plans to use end to end.
 
 ## Contract change request
 

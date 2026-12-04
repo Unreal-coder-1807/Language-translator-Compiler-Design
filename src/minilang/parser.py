@@ -1,7 +1,8 @@
 """Recursive-descent parser for the MiniLang grammar."""
 
-from collections.abc import Callable
+from collections.abc import Generator
 from decimal import Decimal
+from typing import Any, TypeVar
 
 from . import ast_nodes as ast, tokens
 from .diagnostics import Diagnostic, MiniLangSyntaxError
@@ -9,8 +10,41 @@ from .lexer import tokenize
 from .tokens import Token
 
 
+_Node = TypeVar("_Node", bound=ast.Node)
+# Each suspended rule receives the AST node returned by the child it requested.
+_Rule = Generator["_Rule", Any, _Node]
+
+_BINARY_LEVELS = (
+    (tokens.OR,),
+    (tokens.AND,),
+    (tokens.EQ, tokens.NE),
+    (tokens.LT, tokens.LE, tokens.GT, tokens.GE),
+    (tokens.PLUS, tokens.MINUS),
+    (tokens.STAR, tokens.SLASH, tokens.PERCENT),
+)
+
+
 def parse(source: str) -> ast.Program:
-    return _Parser(tokenize(source))._program()
+    """Tokenize source and build its AST, raising the first lexer or parser error."""
+    return _finish(_Parser(tokenize(source))._program())
+
+
+def _finish(rule: _Rule[_Node]) -> _Node:
+    """Run grammar rules that yield child rules at unbounded nesting points."""
+    parents = []
+    result = None
+    while True:
+        try:
+            child = rule.send(result)
+        except StopIteration as finished:
+            result = finished.value
+            if not parents:
+                return result
+            rule = parents.pop()
+        else:
+            parents.append(rule)
+            rule = child
+            result = None
 
 
 class _Parser:
@@ -43,33 +77,33 @@ class _Parser:
             Diagnostic("E-SYNTAX", "error", message, token.line, token.col)
         )
 
-    def _program(self) -> ast.Program:
+    def _program(self) -> _Rule[ast.Program]:
         start = self._current
         statements = []
         while self._current.kind != tokens.EOF:
-            statements.append(self._statement())
+            statements.append((yield from self._statement()))
         return ast.Program(statements, line=start.line, col=start.col)
 
-    def _statement(self) -> ast.Stmt:
+    def _statement(self) -> _Rule[ast.Stmt]:
         kind = self._current.kind
         if kind in (tokens.INT, tokens.BOOL):
-            return self._declaration()
+            return (yield from self._declaration())
         if kind == tokens.IDENT:
-            return self._assignment()
+            return (yield from self._assignment())
         if kind == tokens.IF:
-            return self._if_stmt()
+            return (yield from self._if_stmt())
         if kind == tokens.WHILE:
-            return self._while_stmt()
+            return (yield from self._while_stmt())
         if kind == tokens.PRINT:
-            return self._print_stmt()
+            return (yield from self._print_stmt())
         if kind == tokens.LBRACE:
-            return self._block()
+            return (yield from self._block())
         raise self._syntax_error(f"expected a statement, found {self._current.lexeme!r}")
 
-    def _declaration(self) -> ast.VarDecl:
+    def _declaration(self) -> _Rule[ast.VarDecl]:
         start = self._type()
         name = self._expect(tokens.IDENT, "expected a variable name after type")
-        init = self._expr() if self._match(tokens.ASSIGN) else None
+        init = (yield from self._expr()) if self._match(tokens.ASSIGN) else None
         self._expect(tokens.SEMI, "expected ';' after declaration")
         return ast.VarDecl(start.lexeme, name.lexeme, init, line=start.line, col=start.col)
 
@@ -79,82 +113,71 @@ class _Parser:
             raise self._syntax_error("expected 'int' or 'bool'")
         return token
 
-    def _assignment(self) -> ast.Assign:
+    def _assignment(self) -> _Rule[ast.Assign]:
         start = self._advance()
         self._expect(tokens.ASSIGN, "expected '=' after variable name")
-        value = self._expr()
+        value = yield from self._expr()
         self._expect(tokens.SEMI, "expected ';' after expression")
         return ast.Assign(start.lexeme, value, line=start.line, col=start.col)
 
-    def _if_stmt(self) -> ast.If:
+    def _if_stmt(self) -> _Rule[ast.If]:
         start = self._advance()
         self._expect(tokens.LPAREN, "expected '(' after 'if'")
-        cond = self._expr()
+        cond = yield from self._expr()
         self._expect(tokens.RPAREN, "expected ')' after condition")
-        then_block = self._block()
-        else_block = self._block() if self._match(tokens.ELSE) else None
+        then_block = yield from self._block()
+        else_block = (yield from self._block()) if self._match(tokens.ELSE) else None
         return ast.If(cond, then_block, else_block, line=start.line, col=start.col)
 
-    def _while_stmt(self) -> ast.While:
+    def _while_stmt(self) -> _Rule[ast.While]:
         start = self._advance()
         self._expect(tokens.LPAREN, "expected '(' after 'while'")
-        cond = self._expr()
+        cond = yield from self._expr()
         self._expect(tokens.RPAREN, "expected ')' after condition")
-        body = self._block()
+        body = yield from self._block()
         return ast.While(cond, body, line=start.line, col=start.col)
 
-    def _print_stmt(self) -> ast.Print:
+    def _print_stmt(self) -> _Rule[ast.Print]:
         start = self._advance()
         self._expect(tokens.LPAREN, "expected '(' after 'print'")
-        value = self._expr()
+        value = yield from self._expr()
         self._expect(tokens.RPAREN, "expected ')' after print expression")
         self._expect(tokens.SEMI, "expected ';' after print statement")
         return ast.Print(value, line=start.line, col=start.col)
 
-    def _block(self) -> ast.Block:
+    def _block(self) -> _Rule[ast.Block]:
         start = self._expect(tokens.LBRACE, "expected '{' to start block")
         statements = []
+        # Stop at 'else' so a missing brace is reported before the branch.
         while self._current.kind not in (tokens.RBRACE, tokens.EOF, tokens.ELSE):
-            statements.append(self._statement())
+            # Blocks can nest without bound, so let the driver run the child.
+            statements.append((yield self._statement()))
         self._expect(tokens.RBRACE, "expected '}' to close block")
         return ast.Block(statements, line=start.line, col=start.col)
 
-    def _expr(self) -> ast.Expr:
-        return self._or_expr()
+    def _expr(self, level: int = 0) -> _Rule[ast.Expr]:
+        if level == len(_BINARY_LEVELS):
+            return (yield from self._unary())
 
-    def _or_expr(self) -> ast.Expr:
-        return self._binary(self._and_expr, tokens.OR)
-
-    def _and_expr(self) -> ast.Expr:
-        return self._binary(self._equality, tokens.AND)
-
-    def _equality(self) -> ast.Expr:
-        return self._binary(self._relational, tokens.EQ, tokens.NE)
-
-    def _relational(self) -> ast.Expr:
-        return self._binary(self._additive, tokens.LT, tokens.LE, tokens.GT, tokens.GE)
-
-    def _additive(self) -> ast.Expr:
-        return self._binary(self._term, tokens.PLUS, tokens.MINUS)
-
-    def _term(self) -> ast.Expr:
-        return self._binary(self._unary, tokens.STAR, tokens.SLASH, tokens.PERCENT)
-
-    def _binary(self, operand: Callable[[], ast.Expr], *kinds: str) -> ast.Expr:
+        # Read tighter operands first, then build this level left to right.
         start = self._current
-        left = operand()
-        while (op := self._match(*kinds)) is not None:
-            right = operand()
+        left = yield from self._expr(level + 1)
+        while (op := self._match(*_BINARY_LEVELS[level])) is not None:
+            right = yield from self._expr(level + 1)
             left = ast.Binary(op.lexeme, left, right, line=start.line, col=start.col)
         return left
 
-    def _unary(self) -> ast.Expr:
-        op = self._match(tokens.MINUS, tokens.NOT)
-        if op is not None:
-            return ast.Unary(op.lexeme, self._unary(), line=op.line, col=op.col)
-        return self._primary()
+    def _unary(self) -> _Rule[ast.Expr]:
+        operators = []
+        while (op := self._match(tokens.MINUS, tokens.NOT)) is not None:
+            operators.append(op)
+        expr = yield from self._primary()
+        # The rightmost prefix is applied to the primary first.
+        for op in reversed(operators):
+            expr = ast.Unary(op.lexeme, expr, line=op.line, col=op.col)
+        return expr
 
-    def _primary(self) -> ast.Expr:
+    def _primary(self) -> _Rule[ast.Expr]:
         token = self._current
         if self._match(tokens.INT_LITERAL):
             # Decimal conversion preserves unbounded literals on Python 3.11+.
@@ -164,7 +187,8 @@ class _Parser:
         if self._match(tokens.IDENT):
             return ast.VarRef(token.lexeme, line=token.line, col=token.col)
         if self._match(tokens.LPAREN):
-            expr = self._expr()
+            # Restart precedence inside parentheses without adding a Python frame.
+            expr = yield self._expr()
             self._expect(tokens.RPAREN, "expected ')' after expression")
             return expr
         raise self._syntax_error("expected an expression")

@@ -1,3 +1,5 @@
+"""Scan MiniLang source into tokens with one-based source positions."""
+
 from . import tokens
 from .diagnostics import Diagnostic, MiniLangSyntaxError
 from .tokens import Token
@@ -42,6 +44,7 @@ DOUBLE_CHAR_TOKENS = {
 
 
 def tokenize(source: str) -> list[Token]:
+    """Return the source tokens followed by EOF, skipping whitespace and comments."""
     result: list[Token] = []
     index = 0
     line = col = 1
@@ -63,6 +66,7 @@ def tokenize(source: str) -> list[Token]:
             continue
 
         start = index
+        # Recognize comments before treating a slash as an operator.
         if pair == "//":
             while index < length and source[index] not in "\r\n":
                 index += 1
@@ -97,5 +101,6 @@ def tokenize(source: str) -> list[Token]:
         result.append(Token(kind, source[start:index], line, col))
         col += index - start
 
+    # The final cursor position also locates syntax errors at the end of input.
     result.append(Token(tokens.EOF, "", line, col))
     return result

@@ -71,8 +71,14 @@ def test_parentheses_override_precedence():
     assert (expr.left.left.value, expr.left.right.value, expr.right.value) == (1, 2, 3)
 
 
-def test_empty_program_uses_eof_location():
-    assert parse("// nothing to parse\n  ") == ast.Program([], line=2, col=3)
+@pytest.mark.parametrize(
+    ("source", "line", "col"),
+    [("", 1, 1), ("// nothing to parse\n  ", 2, 3), ("// no newline", 1, 14)],
+)
+def test_empty_program_uses_eof_location(source, line, col):
+    program = parse(source)
+    assert program == ast.Program([], line=line, col=col)
+    assert format_ast(program) == "Program"
 
 
 def test_declarations_with_and_without_initializer():
@@ -166,9 +172,11 @@ def test_examples_parse(examples_dir, name, statement_count):
     ("source", "message", "line", "col"),
     [
         ("x = 1\n  print();", "expected ';' after expression", 2, 3),
+        ("int x;\n  print(1)", "expected ';' after print statement", 2, 11),
         ("if (true {\n}", "expected ')' after condition", 1, 10),
         ("\n  else {}", "expected a statement, found 'else'", 2, 3),
         ("{\n  print(1);\n", "expected '}' to close block", 3, 1),
+        ("{\n  print(1);", "expected '}' to close block", 2, 12),
         ("if (true) { else {}", "expected '}' to close block", 1, 13),
         ("if (true) print(1);", "expected '{' to start block", 1, 11),
         ("while (false) print(1);", "expected '{' to start block", 1, 15),
@@ -189,6 +197,16 @@ def test_lexical_error_propagates():
         parse("int x;\n  @")
 
     assert error.value.diagnostic == Diagnostic("E-LEX", "error", "unexpected character '@'", 2, 3)
+
+
+def test_missing_parenthesis_at_eof_after_deep_expression():
+    depth = 1500
+    with pytest.raises(MiniLangSyntaxError) as error:
+        parse("print(1);\nprint(" + "(" * depth + "1" + ")" * (depth - 1))
+
+    assert error.value.diagnostic == Diagnostic(
+        "E-SYNTAX", "error", "expected ')' after expression", 2, 2 * depth + 7
+    )
 
 
 def test_unbounded_integer_literal_parses_and_formats():

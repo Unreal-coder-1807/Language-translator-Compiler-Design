@@ -1,5 +1,6 @@
 """Check MiniLang declarations, assignments, expressions and conditions."""
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 from . import ast_nodes as ast
@@ -8,6 +9,8 @@ from .diagnostics import Diagnostic
 
 @dataclass
 class Symbol:
+    """Track a declaration's type, location, writes and reads."""
+
     type: str
     line: int
     col: int
@@ -22,18 +25,22 @@ class SymbolTable:
         self._scopes: list[dict[str, Symbol]] = []
 
     def push(self) -> None:
+        """Open an empty scope."""
         self._scopes.append({})
 
     def pop(self) -> dict[str, Symbol]:
+        """Close the current scope and return its declarations."""
         return self._scopes.pop()
 
     def lookup(self, name: str) -> Symbol | None:
+        """Find a visible declaration, starting in the innermost scope."""
         for scope in reversed(self._scopes):
-            if name in scope:
-                return scope[name]
+            if (symbol := scope.get(name)) is not None:
+                return symbol
         return None
 
     def declare(self, decl: ast.VarDecl) -> Symbol | None:
+        """Add a declaration unless its name is already visible."""
         if self.lookup(decl.name) is not None:
             return None
         symbol = Symbol(decl.type_name, decl.line, decl.col)
@@ -42,13 +49,27 @@ class SymbolTable:
 
 
 def analyze(program: ast.Program) -> list[Diagnostic]:
-    """Annotate expression types and return L1–L7 diagnostics in source order."""
+    """Annotate expression types and return L1 to L7 diagnostics in source order."""
+    # Lint reuses the symbol records from this module when run on its own.
     from .lint import run_lint
 
     analyzer = _Analyzer()
     analyzer.visit_scope(program.statements)
     warnings = run_lint(program, closed_scopes=analyzer.closed_scopes)
     return sorted(analyzer.errors + warnings, key=lambda diag: (diag.line, diag.col))
+
+
+def _postorder(expr: ast.Expr) -> Iterator[ast.Expr]:
+    """Yield operands from left to right before yielding their operator."""
+    pending = [(expr, False)]
+    while pending:
+        node, ready = pending.pop()
+        if not ready and isinstance(node, ast.Binary):
+            pending.extend(((node, True), (node.right, False), (node.left, False)))
+        elif not ready and isinstance(node, ast.Unary):
+            pending.extend(((node, True), (node.operand, False)))
+        else:
+            yield node
 
 
 class _Analyzer:
@@ -61,12 +82,22 @@ class _Analyzer:
         self.errors.append(Diagnostic(code, "error", message, node.line, node.col))
 
     def visit_scope(self, statements: list[ast.Stmt]) -> None:
+        """Check statements in source order and save each completed scope."""
         self.symbols.push()
-        for stmt in statements:
-            self._statement(stmt)
-        self.closed_scopes.append(self.symbols.pop())
+        # A marker closes each scope after its statements have been checked.
+        pending: list[ast.Stmt | None] = [None, *reversed(statements)]
+        while pending:
+            stmt = pending.pop()
+            if stmt is None:
+                self.closed_scopes.append(self.symbols.pop())
+            elif isinstance(stmt, ast.Block):
+                self.symbols.push()
+                pending.append(None)
+                pending.extend(reversed(stmt.statements))
+            else:
+                self._statement(stmt, pending)
 
-    def _statement(self, stmt: ast.Stmt) -> None:
+    def _statement(self, stmt: ast.Stmt, pending: list[ast.Stmt | None]) -> None:
         if isinstance(stmt, ast.VarDecl):
             symbol = self.symbols.declare(stmt)
             if symbol is None:
@@ -78,6 +109,7 @@ class _Analyzer:
                     symbol.assigned = True
         elif isinstance(stmt, ast.Assign):
             symbol = self._lookup(stmt)
+            # An assignment cannot initialize a read on its own right-hand side.
             value_type = self._expression(stmt.value)
             if symbol is not None:
                 self._check_assignment(stmt, symbol.type, value_type)
@@ -85,14 +117,13 @@ class _Analyzer:
                 symbol.assigned = True
         elif isinstance(stmt, ast.If):
             self._condition(stmt.cond)
-            self.visit_scope(stmt.then_block.statements)
+            # Push the else block first so the then block is checked first.
             if stmt.else_block is not None:
-                self.visit_scope(stmt.else_block.statements)
+                pending.append(stmt.else_block)
+            pending.append(stmt.then_block)
         elif isinstance(stmt, ast.While):
             self._condition(stmt.cond)
-            self.visit_scope(stmt.body.statements)
-        elif isinstance(stmt, ast.Block):
-            self.visit_scope(stmt.statements)
+            pending.append(stmt.body)
         elif isinstance(stmt, ast.Print):
             self._expression(stmt.value)
 
@@ -114,7 +145,8 @@ class _Analyzer:
             self._error("L4", cond, f"condition must be bool, found {cond_type}")
 
     def _expression(self, expr: ast.Expr) -> str | None:
-        expr.type = self._infer_type(expr)
+        for node in _postorder(expr):
+            node.type = self._infer_type(node)
         return expr.type
 
     def _infer_type(self, expr: ast.Expr) -> str | None:
@@ -131,7 +163,7 @@ class _Analyzer:
                 self._error("L5", expr, f"variable '{expr.name}' is used before it is assigned")
             return symbol.type
         if isinstance(expr, ast.Unary):
-            operand = self._expression(expr.operand)
+            operand = expr.operand.type
             expected = {"-": "int", "!": "bool"}[expr.op]
             if operand is None:
                 return None
@@ -140,8 +172,9 @@ class _Analyzer:
             self._error("L3", expr, f"operator '{expr.op}' requires {expected}, found {operand}")
             return None
         if isinstance(expr, ast.Binary):
-            left = self._expression(expr.left)
-            right = self._expression(expr.right)
+            left = expr.left.type
+            right = expr.right.type
+            # A child with an unknown type already has its own diagnostic.
             if left is None or right is None:
                 return None
             if expr.op in ("==", "!="):

@@ -1,5 +1,6 @@
 import pytest
 
+from minilang import ast_nodes as ast
 from minilang.diagnostics import Diagnostic
 from minilang.parser import parse
 from minilang.semantic import analyze
@@ -30,6 +31,14 @@ def test_nested_redeclaration_preserves_outer_binding():
     ]
 
 
+def test_rejected_shadow_does_not_assign_the_outer_variable():
+    program = parse("int x;\n{ { bool x = true; print(x); } }\nx = 1;")
+    assert analyze(program) == [
+        Diagnostic("L2", "error", "variable 'x' is already declared", 2, 5),
+        Diagnostic("L5", "error", "variable 'x' is used before it is assigned", 2, 26),
+    ]
+
+
 def test_block_local_is_undeclared_after_block():
     program = parse("{ int x = 1; print(x); }\nprint(x);")
     assert analyze(program) == [Diagnostic("L1", "error", "undeclared variable 'x'", 2, 7)]
@@ -51,11 +60,29 @@ def test_earlier_write_to_outer_variable_counts_in_source_order(statement, col):
     ]
 
 
-@pytest.mark.parametrize("source, col", [("int x = x; print(x);", 9), ("int x; x = x; print(x);", 12)])
+@pytest.mark.parametrize(
+    "source, col",
+    [("int x = x; print(x);", 9), ("int x; x = x; print(x);", 12), ("int x; x = x + 1;", 12)],
+)
 def test_rhs_read_precedes_its_own_write(source, col):
     assert analyze(parse(source)) == [
         Diagnostic("L5", "error", "variable 'x' is used before it is assigned", 1, col)
     ]
+
+
+def test_deeply_nested_parentheses_and_prefix_operators_get_types():
+    depth = 1500
+    source = "print(" + "(" * depth + "!" * depth + "true" + ")" * depth + ");"
+    program = parse(source)
+
+    assert analyze(program) == []
+    expr = program.statements[0].value
+    for index in range(depth):
+        assert isinstance(expr, ast.Unary)
+        assert (expr.op, expr.type, expr.col) == ("!", "bool", depth + index + 7)
+        expr = expr.operand
+    assert isinstance(expr, ast.BoolLit)
+    assert expr.type == "bool"
 
 
 def test_types_on_every_expression_in_clean_program():

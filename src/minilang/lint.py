@@ -4,27 +4,36 @@ from collections.abc import Iterator
 
 from . import ast_nodes as ast, ops
 from .diagnostics import Diagnostic
-from .semantic import Symbol, _Analyzer
+from .semantic import Symbol, _Analyzer, _postorder
 
 
 def const_eval(expr: ast.Expr) -> int | bool | None:
     """Evaluate literal-only expressions with MiniLang operator semantics."""
-    if isinstance(expr, (ast.IntLit, ast.BoolLit)):
-        return expr.value
-
+    # Each operator consumes the values left on the stack by its operands.
+    values: list[int | bool | None] = []
     try:
-        if isinstance(expr, ast.Unary):
-            operand = const_eval(expr.operand)
-            if operand is not None:
-                return ops.eval_unop(expr.op, operand)
-        elif isinstance(expr, ast.Binary):
-            left = const_eval(expr.left)
-            right = const_eval(expr.right)
-            if left is not None and right is not None:
-                return ops.eval_binop(expr.op, left, right)
+        for node in _postorder(expr):
+            if isinstance(node, (ast.IntLit, ast.BoolLit)):
+                value = node.value
+            elif isinstance(node, ast.Unary):
+                operand = values.pop()
+                value = ops.eval_unop(node.op, operand) if operand is not None else None
+            elif isinstance(node, ast.Binary):
+                # Both sides are visited for every operator, even && and ||.
+                right = values.pop()
+                left = values.pop()
+                value = (
+                    ops.eval_binop(node.op, left, right)
+                    if left is not None and right is not None
+                    else None
+                )
+            else:
+                value = None
+            values.append(value)
     except ops.MiniLangRuntimeError:
+        # A runtime error makes the condition unsafe to classify as true or false.
         return None
-    return None
+    return values.pop()
 
 
 def run_lint(
@@ -48,34 +57,34 @@ def run_lint(
     return sorted(warnings, key=lambda diag: (diag.line, diag.col))
 
 
-def _reachability_warnings(
-    statements: list[ast.Stmt], *, unreachable_condition: bool | None = None
-) -> Iterator[Diagnostic]:
-    if unreachable_condition is not None:
-        if statements:
-            yield _unreachable_warning(statements[0], unreachable_condition)
-        return
+def _reachability_warnings(statements: list[ast.Stmt]) -> Iterator[Diagnostic]:
+    # Keep a source-order cursor for each pending block. A bool marks a dead region.
+    pending: list[tuple[Iterator[ast.Stmt], bool | None]] = [(iter(statements), None)]
+    while pending:
+        scope, unreachable_condition = pending[-1]
+        stmt = next(scope, None)
+        if stmt is None:
+            pending.pop()
+            continue
+        if unreachable_condition is not None:
+            # One warning at the first statement covers the entire dead region.
+            pending.pop()
+            yield _unreachable_warning(stmt, unreachable_condition)
+            continue
 
-    for index, stmt in enumerate(statements):
         if isinstance(stmt, ast.If):
             condition = _constant_condition(stmt.cond)
-            yield from _reachability_warnings(
-                stmt.then_block.statements, unreachable_condition=False if condition is False else None
-            )
             if stmt.else_block is not None:
-                yield from _reachability_warnings(
-                    stmt.else_block.statements, unreachable_condition=True if condition is True else None
-                )
+                pending.append((iter(stmt.else_block.statements), True if condition is True else None))
+            pending.append((iter(stmt.then_block.statements), False if condition is False else None))
         elif isinstance(stmt, ast.While):
             condition = _constant_condition(stmt.cond)
-            yield from _reachability_warnings(
-                stmt.body.statements, unreachable_condition=False if condition is False else None
-            )
-            if condition is True and index + 1 < len(statements):
-                yield _unreachable_warning(statements[index + 1], True)
-                break
+            if condition is True:
+                # Check the loop body before warning about the rest of this list.
+                pending[-1] = (scope, True)
+            pending.append((iter(stmt.body.statements), False if condition is False else None))
         elif isinstance(stmt, ast.Block):
-            yield from _reachability_warnings(stmt.statements)
+            pending.append((iter(stmt.statements), None))
 
 
 def _constant_condition(expr: ast.Expr) -> int | bool | None:

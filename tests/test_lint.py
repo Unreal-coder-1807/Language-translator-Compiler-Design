@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+from minilang.ast_printer import format_ast
 from minilang.diagnostics import Diagnostic
 from minilang.lint import const_eval, run_lint
 from minilang.parser import parse
@@ -19,13 +20,24 @@ def test_lint_case(source_path):
     assert [f"{diag.code} {diag.line}" for diag in diagnostics] == expected
 
 
-@pytest.mark.parametrize(
-    "example, expected",
-    [("running", [("L6", 3)]), ("unreachable", [("L7", 2)]), ("loop", []), ("branch", [])],
-)
-def test_shared_examples(example, expected):
-    diagnostics = analyze(parse(read_example(example)))
-    assert [(diag.code, diag.line) for diag in diagnostics] == expected
+def test_shared_examples(examples_dir):
+    expected = {
+        "branch": [],
+        "errors": [("L1", 1), ("L3", 2), ("L4", 3)],
+        "loop": [],
+        "running": [("L6", 3)],
+        "unreachable": [("L7", 2)],
+    }
+    assert {path.stem for path in examples_dir.glob("*.ml")} == set(expected)
+    for example, rows in expected.items():
+        program = parse(read_example(example))
+        assert format_ast(program).startswith("Program\n")
+        assert [(diag.code, diag.line) for diag in analyze(program)] == rows, example
+
+
+@pytest.mark.parametrize("source", ["", "// one\r\n// two"])
+def test_empty_programs_pass_analysis(source):
+    assert analyze(parse(source)) == []
 
 
 def test_writes_only_warn_once_at_the_declaration():
@@ -75,6 +87,33 @@ def test_nested_condition_is_checked_in_a_reachable_branch():
     assert [(diag.code, diag.line) for diag in analyze(program)] == [("L7", 3)]
 
 
+def test_deeply_nested_blocks_and_branches_are_checked():
+    depth = 1500
+    source = (
+        "int x = 1;\n" + "{ if (true) {\n" * depth
+        + "while (false) { print(x); }\n"
+        + "} else {} }\n" * depth + "print(x);"
+    )
+    assert analyze(parse(source)) == [
+        Diagnostic("L7", "warning", "unreachable code: condition is always false", depth + 2, 17)
+    ]
+
+
+def test_long_operator_chain_is_checked_folded_and_rendered():
+    count = 2500
+    expression = "1 + " * (count - 1) + "1"
+    program = parse(f"if ({expression} != {count}) {{\n  print(0);\n}}")
+    condition = program.statements[0].cond
+
+    assert analyze(program) == [
+        Diagnostic("L7", "warning", "unreachable code: condition is always false", 2, 3)
+    ]
+    assert condition.type == "bool"
+    assert condition.left.type == "int"
+    assert const_eval(condition.left) == count
+    assert format_ast(program).count("Binary +") == count - 1
+
+
 def test_empty_unreachable_blocks_have_no_statement_to_report():
     program = parse("if (false) {} if (true) {} else {} while (false) {} while (true) {}")
     assert analyze(program) == []
@@ -89,6 +128,20 @@ def test_warnings_and_errors_are_sorted_by_line_then_column():
     program = parse("print(missing); int x;\nif (false) { print(other); }")
     assert [(diag.code, diag.line, diag.col) for diag in analyze(program)] == [
         ("L1", 1, 7), ("L6", 1, 17), ("L7", 2, 14), ("L1", 2, 20)
+    ]
+
+
+def test_all_seven_rules_are_sorted_in_one_program():
+    source = (
+        "int unused;\n"
+        "int x;\n"
+        "{\n  bool x = true;\n  x = x + missing;\n}\n"
+        "if (1) {}\n"
+        "if (false) { print(true + 1); }"
+    )
+    assert [(diag.code, diag.line, diag.col) for diag in analyze(parse(source))] == [
+        ("L6", 1, 1), ("L2", 4, 3), ("L5", 5, 7), ("L1", 5, 11),
+        ("L4", 7, 5), ("L7", 8, 14), ("L3", 8, 20),
     ]
 
 
