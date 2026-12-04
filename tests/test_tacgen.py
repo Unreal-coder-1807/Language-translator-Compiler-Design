@@ -2,7 +2,7 @@ import pytest
 
 from minilang import ast_nodes as ast
 from minilang.parser import parse
-from minilang.tac import format_tac
+from minilang.tac import BinOp, Const, IfFalse, Label, Name, Print, format_tac
 from minilang.tacgen import generate
 
 
@@ -97,6 +97,35 @@ def test_nested_expressions_lower_left_to_right():
     assert format_tac(generate(tree)) == tac_text(
         "_t1 = 1 + 2", "_t2 = 6 - 3", "_t3 = _t1 * _t2", "print _t3"
     )
+
+
+def test_lower_long_expression_without_recursing():
+    depth = 1500
+    expr = ast.VarRef("n")
+    for _ in range(depth):
+        expr = ast.Binary("+", expr, ast.IntLit(2))
+
+    instructions = generate(program(ast.Print(expr)))
+    assert len(instructions) == depth + 1
+    assert instructions[0] == BinOp("_t1", "+", Name("n"), Const(2))
+    assert instructions[-2:] == [
+        BinOp(f"_t{depth}", "+", Name(f"_t{depth - 1}"), Const(2)),
+        Print(Name(f"_t{depth}")),
+    ]
+
+
+def test_lower_deeply_nested_if_without_recursing():
+    depth = 1500
+    stmt = ast.Print(ast.IntLit(17))
+    for _ in range(depth):
+        stmt = ast.If(ast.BoolLit(True), block(stmt), None)
+
+    instructions = generate(program(stmt))
+    assert instructions == [
+        *(IfFalse(Const(True), f"L{i}") for i in range(1, depth + 1)),
+        Print(Const(17)),
+        *(Label(f"L{i}") for i in range(depth, 0, -1)),
+    ]
 
 
 def test_declaration_without_initializer_emits_nothing():

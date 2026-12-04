@@ -24,11 +24,26 @@ All 334 tests passed. The 24 paired TAC cases include 11 new cases. Each case ch
 
 Session B5 connects parsing, semantic analysis, TAC generation, execution and optimization through `compile_source`. The installed `minilang` command and `python -m minilang.cli` report diagnostics, TAC counts, program output and equivalence. The optional flags show AST and TAC listings, show per-pass counts, or skip optimization. All 358 tests passed, including 24 new pipeline and CLI tests. The Part B report records 11 actual CLI runs and instruction counts for every runnable example.
 
+Session I1 completes end-to-end integration on Device 2. All 637 tests pass, up from 416 at the start of the session. The 17 saved programs in `tests/e2e_cases/` check exact diagnostic codes and lines, printed output before and after optimization, and equivalence through the real pipeline. The warning-only case reports L6 on line 1 and L7 on line 4 and prints `7`. Both runs of the zero-divisor case report the same runtime error. The single-print case optimizes to `print 40`.
+
+Two additional end-to-end tests exposed recursion failures. Each fix has a unit test in `tests/test_tacgen.py` that reproduces the failure on a hand-built syntax tree.
+
+| File | Bug found by end-to-end test | Fix and unit regression |
+| --- | --- | --- |
+| `src/minilang/tacgen.py` | Lowering a 1,500-term arithmetic chain raised `RecursionError` before execution. | Lower expressions with explicit stacks, preserving left-to-right evaluation and temporary numbering. Covered by `test_lower_long_expression_without_recursing`. |
+| `src/minilang/tacgen.py` | Lowering 1,500 nested `if` statements raised `RecursionError` while descending into their blocks. | Use a stack for pending statements, jumps and labels. Covered by `test_lower_deeply_nested_if_without_recursing`. |
+
+The stretch suite uses master seed `12005` to generate 200 individually reproducible programs with initialized variables, branches and bounded loops. All 200 ran successfully with matching output. No optimizer fix was needed.
+
 ## Next
 
-During integration, verify the L6 and L7 lines against the A4 front end and capture the final CLI screenshots.
+For I2, capture the final CLI screenshots and select integration cases for the report.
 
 ## Notes for the other side
+
+CODE FREEZE: only bug fixes from now on
+
+Use `tests/e2e_cases/` for the report inputs and expected results. A zero-byte `.out` means successful execution with no prints. Compile errors and the runtime division-by-zero case have no `.out`. A generated case can be rerun with the seed shown in its pytest test ID.
 
 Part A can import the shared operator helpers for constant conditions. The interpreter uses the same helpers and counts each executed TAC instruction, including labels, toward its step limit.
 

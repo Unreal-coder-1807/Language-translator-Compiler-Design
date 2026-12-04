@@ -6,6 +6,9 @@ from . import ast_nodes as ast
 from .tac import Assign, BinOp, Const, IfFalse, Instr, Jump, Label, Name, Operand, Print, UnOp
 
 
+_Pending = list[ast.Stmt | Jump | Label]
+
+
 def generate(program: ast.Program) -> list[Instr]:
     """Generate TAC with fresh temporary and label numbering."""
     return _Generator().lower_program(program)
@@ -28,7 +31,10 @@ class _Generator:
         return self.instructions
 
     def _lower_statements(self, statements: list[ast.Stmt]) -> None:
-        for statement in statements:
+        # Keep block contents and the jumps/labels that follow them in source order.
+        pending: _Pending = list(reversed(statements))
+        while pending:
+            statement = pending.pop()
             match statement:
                 case ast.VarDecl():
                     self._lower_var_decl(statement)
@@ -37,11 +43,13 @@ class _Generator:
                 case ast.Print():
                     self._lower_print(statement)
                 case ast.If():
-                    self._lower_if(statement)
+                    self._lower_if(statement, pending)
                 case ast.While():
-                    self._lower_while(statement)
+                    self._lower_while(statement, pending)
                 case ast.Block():
-                    self._lower_block(statement)
+                    pending.extend(reversed(statement.statements))
+                case Jump() | Label():
+                    self.instructions.append(statement)
                 case _:
                     raise TypeError(f"Unknown MiniLang statement: {statement!r}")
 
@@ -58,66 +66,53 @@ class _Generator:
         value = self._lower_expr(statement.value)
         self.instructions.append(Print(value))
 
-    def _lower_if(self, statement: ast.If) -> None:
+    def _lower_if(self, statement: ast.If, pending: _Pending) -> None:
         condition = self._lower_expr(statement.cond)
         else_block = statement.else_block
         false_label = self._new_label()
-        end_label = self._new_label() if else_block is not None else false_label
-
         self.instructions.append(IfFalse(condition, false_label))
-        self._lower_block(statement.then_block)
-        if else_block is not None:
-            self.instructions.append(Jump(end_label))
-            self.instructions.append(Label(false_label))
-            self._lower_block(else_block)
-        self.instructions.append(Label(end_label))
+        if else_block is None:
+            pending.extend((Label(false_label), statement.then_block))
+        else:
+            end_label = self._new_label()
+            pending.extend(reversed((
+                statement.then_block, Jump(end_label), Label(false_label), else_block, Label(end_label),
+            )))
 
-    def _lower_while(self, statement: ast.While) -> None:
+    def _lower_while(self, statement: ast.While, pending: _Pending) -> None:
         start_label = self._new_label()
         end_label = self._new_label()
 
         self.instructions.append(Label(start_label))
         condition = self._lower_expr(statement.cond)
         self.instructions.append(IfFalse(condition, end_label))
-        self._lower_block(statement.body)
-        self.instructions.append(Jump(start_label))
-        self.instructions.append(Label(end_label))
-
-    def _lower_block(self, block: ast.Block) -> None:
-        self._lower_statements(block.statements)
+        pending.extend(reversed((statement.body, Jump(start_label), Label(end_label))))
 
     def _lower_expr(self, expr: ast.Expr) -> Operand:
-        match expr:
-            case ast.IntLit():
-                return self._lower_int_lit(expr)
-            case ast.BoolLit():
-                return self._lower_bool_lit(expr)
-            case ast.VarRef():
-                return self._lower_var_ref(expr)
-            case ast.Unary():
-                return self._lower_unary(expr)
-            case ast.Binary():
-                return self._lower_binary(expr)
-        raise TypeError(f"Unknown MiniLang expression: {expr!r}")
-
-    def _lower_int_lit(self, expr: ast.IntLit) -> Const:
-        return Const(expr.value)
-
-    def _lower_bool_lit(self, expr: ast.BoolLit) -> Const:
-        return Const(expr.value)
-
-    def _lower_var_ref(self, expr: ast.VarRef) -> Name:
-        return Name(expr.name)
-
-    def _lower_unary(self, expr: ast.Unary) -> Name:
-        operand = self._lower_expr(expr.operand)
-        dest = self._new_temp()
-        self.instructions.append(UnOp(dest, expr.op, operand))
-        return Name(dest)
-
-    def _lower_binary(self, expr: ast.Binary) -> Name:
-        left = self._lower_expr(expr.left)
-        right = self._lower_expr(expr.right)
-        dest = self._new_temp()
-        self.instructions.append(BinOp(dest, expr.op, left, right))
-        return Name(dest)
+        # Visit operands left to right, then emit the operator once both are ready.
+        pending = [(expr, False)]
+        values: list[Operand] = []
+        while pending:
+            node, ready = pending.pop()
+            match node:
+                case ast.IntLit() | ast.BoolLit():
+                    values.append(Const(node.value))
+                case ast.VarRef():
+                    values.append(Name(node.name))
+                case ast.Unary() if not ready:
+                    pending.extend(((node, True), (node.operand, False)))
+                case ast.Binary() if not ready:
+                    pending.extend(((node, True), (node.right, False), (node.left, False)))
+                case ast.Unary():
+                    dest = self._new_temp()
+                    self.instructions.append(UnOp(dest, node.op, values.pop()))
+                    values.append(Name(dest))
+                case ast.Binary():
+                    right = values.pop()
+                    left = values.pop()
+                    dest = self._new_temp()
+                    self.instructions.append(BinOp(dest, node.op, left, right))
+                    values.append(Name(dest))
+                case _:
+                    raise TypeError(f"Unknown MiniLang expression: {node!r}")
+        return values.pop()

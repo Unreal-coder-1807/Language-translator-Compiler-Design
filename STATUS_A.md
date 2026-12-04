@@ -24,6 +24,8 @@ Integration I1 can connect the Part A entry points to Part B and check that warn
 
 ## Notes for the other side
 
+CODE FREEZE: only bug fixes from now on
+
 Device 2 can now use `minilang.parser.parse(source)` to build real ASTs for TAC generation and pipeline tests. Use `minilang.ast_printer.format_ast(program)` to inspect the tree.
 Device 2 can call `minilang.semantic.analyze(program)` on the parsed tree before TAC generation. It fills expression types in place and returns diagnostics. L5 counts a preceding assignment inside a branch or loop even when that block may never execute.
 
