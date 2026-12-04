@@ -10,11 +10,11 @@ Session A2 completes `parse` and `format_ast` and publishes both on `origin/main
 
 Session A3 implements L1–L5 in `analyze`. It annotates expressions, checks block scopes and reports errors in source order. All 162 tests pass, including 39 semantic cases. `errors.ml` produces L1, L3 and L4 on lines 1, 2 and 3. Both `loop.ml` and `branch.ml` pass semantic analysis.
 
-Session A4 implements L6 and L7 and merges them into `analyze` in source order. All 46 new lint checks pass, including 18 paired fixtures and the four runnable examples. The full suite has 205 passes and three failures in `tests/test_semantic.py`. Those A3 cases expect empty results where A4 requires an L7 warning.
+Session A4 implements L6 and L7 and merges them into `analyze` in source order. All 208 tests pass, including 46 new lint checks covering 18 paired fixtures and the four runnable examples. Three A3 semantic cases now check for the exact L7 warning.
 
 ## Next
 
-Update the three A3 expectations once edits to `tests/test_semantic.py` are authorized, then rerun the full suite before handoff.
+Review A4 for commit, then verify that the pipeline handles warning-only programs during integration.
 
 ## Notes for the other side
 

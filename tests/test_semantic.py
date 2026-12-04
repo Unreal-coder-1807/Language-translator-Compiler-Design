@@ -37,12 +37,18 @@ def test_block_local_is_undeclared_after_block():
 
 def test_sibling_scopes_can_reuse_a_name():
     program = parse("if (true) { int x = 1; print(x); } else { bool x = true; print(!x); }")
-    assert analyze(program) == []
+    assert analyze(program) == [
+        Diagnostic("L7", "warning", "unreachable code: condition is always true", 1, 43)
+    ]
 
 
-@pytest.mark.parametrize("statement", ["if (false) { x = 1; }", "while (false) { x = 1; }"])
-def test_earlier_write_to_outer_variable_counts_in_source_order(statement):
-    assert analyze(parse(f"int x; {statement} print(x);")) == []
+@pytest.mark.parametrize(
+    "statement, col", [("if (false) { x = 1; }", 21), ("while (false) { x = 1; }", 24)]
+)
+def test_earlier_write_to_outer_variable_counts_in_source_order(statement, col):
+    assert analyze(parse(f"int x; {statement} print(x);")) == [
+        Diagnostic("L7", "warning", "unreachable code: condition is always false", 1, col)
+    ]
 
 
 @pytest.mark.parametrize("source, col", [("int x = x; print(x);", 9), ("int x; x = x; print(x);", 12)])
