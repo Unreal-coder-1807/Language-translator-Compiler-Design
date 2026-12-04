@@ -1,0 +1,36 @@
+line 3, col 1: warning L6: variable 'unused' is declared but never used
+Program
+  VarDecl int a
+    Binary *
+      IntLit 2
+      IntLit 3
+  VarDecl int b
+    Binary +
+      VarRef a
+      IntLit 4
+  VarDecl int unused
+    IntLit 99
+  Print
+    Binary *
+      VarRef b
+      IntLit 1
+TAC before (7 instructions)
+  _t1 = 2 * 3
+  a = _t1
+  _t2 = a + 4
+  b = _t2
+  unused = 99
+  _t3 = b * 1
+  print _t3
+TAC after (1 instructions)
+  print 10
+Optimization statistics:
+Pass            Changes
+folding               2
+propagation           5
+simplification        1
+branches              0
+dead_code             6
+Program output:
+10
+Equivalence check: PASSED

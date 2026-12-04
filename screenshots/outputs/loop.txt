@@ -1,0 +1,36 @@
+TAC before (12 instructions)
+  i = 0
+  sum = 0
+L1:
+  _t1 = i < 5
+  ifFalse _t1 goto L2
+  _t2 = sum + i
+  sum = _t2
+  _t3 = i + 1
+  i = _t3
+  goto L1
+L2:
+  print sum
+TAC after (12 instructions)
+  i = 0
+  sum = 0
+L1:
+  _t1 = i < 5
+  ifFalse _t1 goto L2
+  _t2 = sum + i
+  sum = _t2
+  _t3 = i + 1
+  i = _t3
+  goto L1
+L2:
+  print sum
+Optimization statistics:
+Pass            Changes
+folding               0
+propagation           0
+simplification        0
+branches              0
+dead_code             0
+Program output:
+10
+Equivalence check: PASSED

@@ -35,13 +35,19 @@ Two additional end-to-end tests exposed recursion failures. Each fix has a unit 
 
 The stretch suite uses master seed `12005` to generate 200 individually reproducible programs with initialized variables, branches and bounded loops. All 200 ran successfully with matching output. No optimizer fix was needed.
 
+Session I2-2 verified `origin/main` at `7b1e1fb` in a temporary clone outside the working repository. On Windows with Python 3.10, `python -m venv .venv`, activation, and `pip install -e ".[dev]"` succeeded. The fresh environment passed all 637 tests with `pytest -q`. The system Python's pytest was missing `exceptiongroup`. The repository virtual environment also passed all 637 tests. No packaging or test changes were needed.
+
+The installed `minilang` command printed `10`, `10`, `14`, and `3` for `running.ml`, `loop.ml`, `branch.ml`, and `unreachable.ml` respectively. All four runs passed equivalence. `errors.ml` exited with code 1 and reported L1, L3, and L4 on lines 1, 2, and 3. The six transcripts in `screenshots/outputs/` include TAC and optimization statistics for the runnable examples, the diagnostics for `errors.ml`, and an additional running example capture with the AST.
+
 ## Next
 
-For I2, capture the final CLI screenshots and select integration cases for the report.
+Capture the report PNGs using [the screenshot commands](screenshots/COMMANDS.md).
 
 ## Notes for the other side
 
 CODE FREEZE: only bug fixes from now on
+
+The screenshot checklist uses the numbered filenames requested for I2-2. The current report still refers to the earlier unnumbered filenames. Use the numbered names when assembling the report.
 
 Use `tests/e2e_cases/` for the report inputs and expected results. A zero-byte `.out` means successful execution with no prints. Compile errors and the runtime division-by-zero case have no `.out`. A generated case can be rerun with the seed shown in its pytest test ID.
 

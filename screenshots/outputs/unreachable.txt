@@ -1,0 +1,19 @@
+line 2, col 14: warning L7: unreachable code: condition is always false
+TAC before (5 instructions)
+  y = 3
+  ifFalse false goto L1
+  print y
+L1:
+  print y
+TAC after (1 instructions)
+  print 3
+Optimization statistics:
+Pass            Changes
+folding               0
+propagation           1
+simplification        0
+branches              2
+dead_code             3
+Program output:
+3
+Equivalence check: PASSED

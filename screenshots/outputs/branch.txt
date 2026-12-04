@@ -1,0 +1,23 @@
+TAC before (10 instructions)
+  x = 7
+  _t1 = x > 5
+  big = _t1
+  ifFalse big goto L1
+  _t2 = x * 2
+  print _t2
+  goto L2
+L1:
+  print 0
+L2:
+TAC after (1 instructions)
+  print 14
+Optimization statistics:
+Pass            Changes
+folding               2
+propagation           5
+simplification        0
+branches              2
+dead_code             7
+Program output:
+14
+Equivalence check: PASSED
