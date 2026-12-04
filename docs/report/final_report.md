@@ -23,7 +23,7 @@ The optimizer works on three-address code. A small interpreter runs both version
 
 ## 5 Software and hardware requirements
 
-The project requires Python 3.10 or newer. The test suite uses `pytest`. Any laptop that can run Python and pytest is sufficient.
+The project requires Python 3.10 or newer and pip for installation. The development extra installs `pytest`, and Git is used to work with the repository. A standard laptop that can run these tools is sufficient.
 
 ## 6 System architecture and workflow diagram
 
@@ -87,27 +87,17 @@ unary       = ( "-" | "!" ) unary | primary ;
 primary     = INT_LITERAL | "true" | "false" | IDENT | "(" expr ")" ;
 ```
 
-An identifier starts with a letter and can continue with letters, digits or underscores. The lexer scans the whole word before checking whether it is a keyword. It skips `//` comments to the end of the line, treats a Windows CRLF pair as one newline, and checks two-character operators before their one-character prefixes. Its final EOF token preserves the location of a missing delimiter at the end of a file.
+An identifier starts with a letter and can continue with letters, digits or underscores. A `//` comment ends at the end of its line. The lexer scans a whole word before checking for a keyword, matches longer operators such as `<=` before their prefixes, and records the final cursor position in an EOF token.
 
 Arithmetic and ordering comparisons use integer operands. Equality and inequality require operands of the same type. Logical operators use Booleans, and both operands of `&&` and `||` are evaluated. Initializers and assignments must match the declared type. The conditions of `if` and `while` must be Boolean. Printing accepts either type.
 
-The parser chooses a statement rule from its first token. At each binary precedence level it reads the tighter operands first, then groups operators at that level from left to right. Nested blocks and parentheses suspend the current parser rule on an explicit stack. The AST printer shows how `print(1 + 2 * 3);` groups the multiplication under the right operand of addition.
-
-```text
-Program
-  Print
-    Binary +
-      IntLit 1
-      Binary *
-        IntLit 2
-        IntLit 3
-```
+The parser selects a statement rule from its first token. Each binary expression rule parses its operands at the next tighter precedence level and groups operators at its own level from left to right. Nested blocks and parenthesized expressions can suspend parser rules on an explicit stack.
 
 ### Scope stack
 
-The semantic pass walks the AST with a scope for the program. It pushes a new scope when entering a block and pops it on exit. It looks up names from the innermost scope outward. On declaration, it checks all active scopes because redeclaration and shadowing are both errors. Sibling blocks can reuse a name once the earlier block closes.
+The semantic pass walks the AST with a scope for the program. It pushes a new scope when entering a block and pops it on exit. It looks up names from the innermost scope outward. On declaration, it checks all active scopes because redeclaration and shadowing are both errors.
 
-The checker visits operands before their operators so it can infer a parent expression's type from its children. On assignment it checks the right-hand side before recording the write. Thus the read in `int x; x = x + 1;` triggers L5. A write inside a conditional counts as a preceding assignment for L5 even if execution skips that branch. When a scope closes, the checker saves its declarations so L6 can identify names that were never read.
+The checker visits operands before their operator so it can infer expression types from the bottom up. It checks an initializer or assignment's right-hand side before recording the write. At each read, it checks for a preceding initializer or assignment and records that the name was read. A write inside a conditional counts as a preceding assignment for L5 even if execution skips that branch. When a scope closes, the checker saves its declarations so L6 can identify names that were never read.
 
 ### Lint rules
 
@@ -121,13 +111,15 @@ Diagnostics carry a rule code, severity, line and column. The semantic diagnosti
 | L4 | Error | Use a non-Boolean condition in `if` or `while`, as in `if (5) { }`. |
 | L5 | Error | Read a declared variable before it gets a value, as in `int x; print(x);`. |
 | L6 | Warning | Declare a variable that is never read, as in `int unused = 99;` with no later read. |
-| L7 | Warning | Write code that a constant condition makes unreachable, such as the body of `if (false) { }` or `while (false) { }`. |
+| L7 | Warning | Put a statement in a region made unreachable by a constant condition, as in `if (false) { print(1); }` or `while (false) { print(1); }`. |
 
-The L7 check evaluates literal-only conditions using the same operator rules as constant folding. A false condition makes a then block unreachable, and a true condition makes an else block unreachable. An always-true loop also makes subsequent statements in its own block unreachable. L7 points to the first statement in each dead region. A condition that raises during evaluation is left for the interpreter.
+The L7 check evaluates well-typed, literal-only conditions using the same operator rules as constant folding. A false condition makes a then block or loop body unreachable, and a true condition makes an else block unreachable. An always-true loop also makes the statements that follow it in the same block unreachable. L7 points to the first statement in a dead region. A condition that raises during evaluation is left for the interpreter.
 
 ### TAC lowering
 
 The generator uses variables and literals directly as operands. It gives each unary or binary expression result a fresh temporary such as `_t1`. The leading underscore keeps those names distinct from source identifiers. A declaration without an initializer emits no instruction. Control flow uses fresh labels such as `L1` and `L2`.
+
+The integrated generator uses a stack of pending statements, jumps and labels to lower nested blocks. Expression lowering uses a stack of pending nodes and a stack of operands. It visits the left operand before the right and emits the operation after both are ready. These traversals keep deep trees off the Python call stack and preserve evaluation order and temporary numbering.
 
 In `examples/branch.ml`, the conditional jump skips the then block when `big` is false. After the then block an unconditional jump skips the else block. Both jumps appear in the original TAC.
 
@@ -190,11 +182,11 @@ In `optimizer.py`, the driver accumulates each pass's count and stops after an u
 
 ### Interpreter-based equivalence check
 
-The interpreter evaluates TAC instructions, follows jumps and collects the printed lines in order. The pipeline runs the original TAC and the optimized TAC with separate variable environments. Successful runs must yield identical printed lines in the same order. If execution fails, the pipeline compares the runtime error messages. Matching errors pass the equivalence check, but the CLI returns exit code 1 for the failed execution.
+The interpreter uses a program counter and a label index to follow jumps. It collects printed lines in order. The pipeline runs the original TAC and the optimized TAC with separate variable environments. Successful runs must yield identical printed lines in the same order. If execution fails, the pipeline compares the runtime error messages. Matching errors pass the equivalence check, and the CLI returns exit code 1 for the failed execution.
 
 ## 9 Screenshots
 
-Capture paths are relative to the repository root.
+These five planned CLI captures use paths relative to the repository root.
 
 - `screenshots/running.png` — `examples/running.ml` with `--tac --stats` shows the unread declaration, the reduction to `print 10` and each pass's count.
 - `screenshots/loop.png` — `examples/loop.ml` with `--tac` shows the loop back edge and the sum printed by both versions.
@@ -299,6 +291,8 @@ print(2);
 
 </details>
 
+The lexical and syntax diagnostics stop compilation before TAC generation. The division-by-zero case reaches execution with two TAC instructions in each version. Each version raises `Zero divisor for /`, so equivalence passes and the CLI exits with status 1.
+
 ## 11 Results and discussion
 
 Each count is the length of a TAC listing, including labels. A dash marks a compilation that stopped during semantic analysis.
@@ -313,9 +307,20 @@ Each count is the length of a TAC listing, including labels. A dash marks a comp
 
 Across the four runnable examples, the optimizer reduced 34 instructions to 15. All four optimized programs printed the expected value and passed the equivalence check. The branch example lost nine instructions because the condition and selected print value were both known. The loop kept its 12 instructions because its comparison and sum depend on values updated on the back edge.
 
-The running example illustrates how to read the pass statistics. Each pass counts the instructions it rewrites or removes across all rounds.
+The following run of `minilang examples/running.ml --tac --stats` shows both TAC listings and the per-pass statistics. Each pass counts the instructions it rewrites or removes across all rounds.
 
 ```text
+line 3, col 1: warning L6: variable 'unused' is declared but never used
+TAC before (7 instructions)
+  _t1 = 2 * 3
+  a = _t1
+  _t2 = a + 4
+  b = _t2
+  unused = 99
+  _t3 = b * 1
+  print _t3
+TAC after (1 instructions)
+  print 10
 Optimization statistics:
 Pass            Changes
 folding               2
@@ -323,9 +328,18 @@ propagation           5
 simplification        1
 branches              0
 dead_code             6
+Program output:
+10
+Equivalence check: PASSED
 ```
 
-A single instruction can contribute to several pass counts. The net reduction here is six instructions, measured from the two listing lengths. The repository test suite passed all 416 tests. Equivalence covers the observed runs within the interpreter's step limit.
+A single instruction can contribute to several pass counts. The net reduction here is six instructions, measured from the two listing lengths.
+
+`pytest -q` passed all 637 tests. The integration and generated-equivalence suites accounted for 219 of those tests. The integration suite checks 17 saved programs plus a 1,500-term arithmetic chain and 1,500 nested conditionals. The stress cases printed `3000` and `17` respectively in both versions. The generated suite ran 200 reproducible programs using master seed `12005` and checked that their output matched before and after optimization.
+
+The [combined-warning fixture](../../tests/e2e_cases/all_warnings.ml) reports L6 at line 1, column 1 and L7 at line 4, column 5. It reduces seven instructions to `print 7` and passes equivalence. The [single-print fixture](../../tests/e2e_cases/single_print.ml) reduces six instructions to `print 40` and also passes equivalence.
+
+Each interpreter run has a budget of 1,000,000 TAC instructions, including labels. Equivalence covers the outcomes observed within that budget.
 
 ## 12 Conclusion and future scope
 
@@ -340,4 +354,4 @@ Future work could add functions with return values, eliminate common subexpressi
 
 ## 14 Complete source code
 
-The [source code appendix](source_code_appendix.md) reproduces the Python files in `src/minilang/`, from the shared data types through the command-line entry point.
+The [source code appendix](source_code_appendix.md) reproduces the 16 implementation modules in `src/minilang/`, from the shared data types through the command-line entry point.
