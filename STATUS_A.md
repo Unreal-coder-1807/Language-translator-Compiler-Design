@@ -6,14 +6,16 @@ Session 0 defines the token, AST and diagnostic interfaces and reserves the Part
 
 Session A1 implements `tokenize` with one-based source positions, comment skipping, EOF and `E-LEX` diagnostics. Lexer tests cover every token kind and all five example sources.
 
+Session A2 completes `parse` and `format_ast` and publishes both on `origin/main`. Parser tests cover the grammar, source positions, syntax diagnostics and all five examples. The AST printer has a golden test for `running.ml`.
+
 ## Next
 
-Implement parsing against the grammar in guide section 3 using `tokenize`.
+Implement semantic analysis and lint rules against the parsed AST.
 
 ## Notes for the other side
 
-Part B can construct AST nodes directly for TAC tests while the parser is in development.
-The lexer is ready for parser integration and raises `MiniLangSyntaxError` for invalid input.
+Device 2 can now use `minilang.parser.parse(source)` to build real ASTs for TAC generation and pipeline tests. Use `minilang.ast_printer.format_ast(program)` to inspect the tree.
+`errors.ml` parses successfully and remains available for semantic diagnostic tests.
 
 ## Contract change request
 
