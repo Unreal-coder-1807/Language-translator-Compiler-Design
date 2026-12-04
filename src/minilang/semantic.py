@@ -42,15 +42,19 @@ class SymbolTable:
 
 
 def analyze(program: ast.Program) -> list[Diagnostic]:
-    """Annotate expression types and return L1–L5 errors in source order."""
+    """Annotate expression types and return L1–L7 diagnostics in source order."""
+    from .lint import run_lint
+
     analyzer = _Analyzer()
     analyzer.visit_scope(program.statements)
-    return sorted(analyzer.errors, key=lambda error: (error.line, error.col))
+    warnings = run_lint(program, closed_scopes=analyzer.closed_scopes)
+    return sorted(analyzer.errors + warnings, key=lambda diag: (diag.line, diag.col))
 
 
 class _Analyzer:
     def __init__(self):
         self.symbols = SymbolTable()
+        self.closed_scopes: list[dict[str, Symbol]] = []
         self.errors: list[Diagnostic] = []
 
     def _error(self, code: str, node: ast.Node, message: str) -> None:
@@ -60,7 +64,7 @@ class _Analyzer:
         self.symbols.push()
         for stmt in statements:
             self._statement(stmt)
-        self.symbols.pop()
+        self.closed_scopes.append(self.symbols.pop())
 
     def _statement(self, stmt: ast.Stmt) -> None:
         if isinstance(stmt, ast.VarDecl):
