@@ -1,5 +1,7 @@
 """Optimization passes over MiniLang three-address code."""
 
+from collections.abc import Callable
+
 from . import ops
 from .tac import (
     Assign, BinOp, Const, IfFalse, Instr, Jump, Label, Name, Operand, OptResult, Print, UnOp,
@@ -106,9 +108,8 @@ def _reachable_before_write(instrs: list[Instr], labels: dict[str, int], name: s
     return seen
 
 
-def simplification(instrs: list[Instr]) -> tuple[list[Instr], int]:
-    result = []
-    changes = 0
+def _initialization_check(instrs: list[Instr]) -> Callable[[Operand, int], bool]:
+    """Check whether an operand is safe to read, reusing the search for each name."""
     labels = {instr.name: i for i, instr in enumerate(instrs) if isinstance(instr, Label)}
     before_write: dict[str, set[int]] = {}
 
@@ -119,6 +120,13 @@ def simplification(instrs: list[Instr]) -> tuple[list[Instr], int]:
             before_write[operand.id] = _reachable_before_write(instrs, labels, operand.id)
         return index not in before_write[operand.id]
 
+    return initialized
+
+
+def simplification(instrs: list[Instr]) -> tuple[list[Instr], int]:
+    result = []
+    changes = 0
+    initialized = _initialization_check(instrs)
     for index, instr in enumerate(instrs):
         if isinstance(instr, BinOp):
             src = _simpler_operand(instr)
@@ -135,11 +143,64 @@ def simplification(instrs: list[Instr]) -> tuple[list[Instr], int]:
 
 
 def branches(instrs: list[Instr]) -> tuple[list[Instr], int]:
-    return instrs, 0
+    labels = {instr.name: i for i, instr in enumerate(instrs) if isinstance(instr, Label)}
+    result = []
+    changes = 0
+    for index, original in enumerate(instrs):
+        instr = original
+        match instr:
+            case IfFalse(Const(True), _):
+                changes += 1
+                continue
+            case IfFalse(Const(False), target):
+                instr = Jump(target)
+        if isinstance(instr, Jump) and labels.get(instr.target) == index + 1:
+            changes += 1
+            continue
+        if instr != original:
+            changes += 1
+        result.append(instr)
+    return result, changes
+
+
+def _operands(instr: Instr) -> tuple[Operand, ...]:
+    """Return just the values read by an instruction."""
+    match instr:
+        case Assign(_, value) | UnOp(_, _, value) | Print(value) | IfFalse(value, _):
+            return (value,)
+        case BinOp(_, _, left, right):
+            return (left, right)
+    return ()
 
 
 def dead_code(instrs: list[Instr]) -> tuple[list[Instr], int]:
-    return instrs, 0
+    # No instruction after a jump can execute until a label allows entry again.
+    reachable = []
+    skip_to_label = False
+    for instr in instrs:
+        if isinstance(instr, Label):
+            skip_to_label = False
+        if not skip_to_label:
+            reachable.append(instr)
+            skip_to_label = isinstance(instr, Jump)
+
+    targets = {i.target for i in reachable if isinstance(i, (Jump, IfFalse))}
+    code = [i for i in reachable if not isinstance(i, Label) or i.name in targets]
+
+    # A write is a candidate only if no instruction reads its destination.
+    reads = {op.id for i in code for op in _operands(i) if isinstance(op, Name)}
+    initialized = _initialization_check(code)
+    result = []
+    for index, instr in enumerate(code):
+        if isinstance(instr, (Assign, BinOp, UnOp)) and instr.dest not in reads:
+            may_divide_by_zero = (
+                isinstance(instr, BinOp) and instr.op in ("/", "%")
+                and not (isinstance(instr.right, Const) and instr.right.value != 0)
+            )
+            if not may_divide_by_zero and all(initialized(op, index) for op in _operands(instr)):
+                continue
+        result.append(instr)  # Includes every reachable print.
+    return result, len(instrs) - len(result)
 
 
 def optimize(instrs: list[Instr]) -> OptResult:
@@ -152,7 +213,7 @@ def optimize(instrs: list[Instr]) -> OptResult:
     }
     stats = dict.fromkeys(passes, 0)
     current = instrs
-    for _ in range(20):
+    while True:
         round_changes = 0
         for name, step in passes.items():
             current, changes = step(current)

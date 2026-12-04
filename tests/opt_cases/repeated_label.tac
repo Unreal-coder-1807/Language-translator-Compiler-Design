@@ -1,5 +1,7 @@
 # pass: branches
-  ifFalse false goto done
+# changes: 0
+  goto end
+end:
   print 1
-done:
+end:
   print 2

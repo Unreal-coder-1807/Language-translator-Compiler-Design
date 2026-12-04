@@ -10,9 +10,21 @@ Session B2 implements the TAC interpreter and the optimizer equivalence test hel
 
 Session B3 implements constant folding, constant propagation and algebraic simplification. The driver accumulates per-pass change counts and stops after an unchanged round or 20 rounds. All 286 tests passed, including 13 paired TAC cases checked against the interpreter. All four runnable examples still print their saved expected output.
 
+Session B4 completes the optimizer. It now repeats the five passes below until a full round makes no changes, with no limit on the number of rounds.
+
+| Pass name in `OptResult.stats` | What it does |
+| --- | --- |
+| `folding` | Evaluates constant unary and binary operations with the interpreter's operator helpers. Leaves operations that raise in place. |
+| `propagation` | Substitutes known constants into reads. Forgets a name on reassignment and clears all known values at labels and jumps, including conditional jumps. |
+| `simplification` | Rewrites arithmetic and Boolean identities, preserving reads that could raise an uninitialized-name error. |
+| `branches` | Removes a true `ifFalse`, turns a false one into a jump, and removes a jump to the next instruction. |
+| `dead_code` | Removes instructions after a jump up to the next label, then unreferenced labels, then writes to names read nowhere. Keeps reachable prints, potentially uninitialized reads, and division or modulo without a known nonzero constant divisor. |
+
+All 334 tests passed. The 24 paired TAC cases include 11 new cases. Each case checks interpreter equivalence and a second optimization with zero changes. All four runnable source examples matched their saved output. The loop kept all 12 instructions and printed `10`. The running example went from seven instructions to just `print 10`.
+
 ## Next
 
-In B4, implement the `branches` and `dead_code` passes. Their B3 tests document the current pass-through behavior. Keep runtime errors observable when removing unused results.
+Connect the finished optimizer to the pipeline and CLI in the next Part B session.
 
 ## Notes for the other side
 
@@ -23,6 +35,8 @@ The generator accepts `Program` trees from Part A and handles lowering without r
 Use `tests.equivalence.run_source` to execute source through parsing and TAC generation. `assert_equivalent` checks printed lines or the exact runtime error type and accepts an optional optimizer function for tests.
 
 B3 counts each rewritten instruction once per pass, even when both operands change. Propagation forgets constants at labels and jumps, including conditional jumps. Simplification keeps an eager operand read if a control-flow path can reach it before the name is assigned.
+
+For the report, `before` and `after` include labels. Each pass counts the instructions it rewrites or removes, accumulated across rounds. On `running.ml`, folding counted 2, propagation 5, simplification 1, branches 0 and dead code 6. An instruction can change in more than one pass, so use `before - after` for the net reduction.
 
 ## Contract change request
 
