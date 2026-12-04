@@ -22,9 +22,11 @@ Session B4 completes the optimizer. It now repeats the five passes below until a
 
 All 334 tests passed. The 24 paired TAC cases include 11 new cases. Each case checks interpreter equivalence and a second optimization with zero changes. All four runnable source examples matched their saved output. The loop kept all 12 instructions and printed `10`. The running example went from seven instructions to just `print 10`.
 
+Session B5 connects parsing, semantic analysis, TAC generation, execution and optimization through `compile_source`. The installed `minilang` command and `python -m minilang.cli` report diagnostics, TAC counts, program output and equivalence. The optional flags show AST and TAC listings, show per-pass counts, or skip optimization. All 358 tests passed, including 24 new pipeline and CLI tests. The Part B report records 11 actual CLI runs and instruction counts for every runnable example.
+
 ## Next
 
-Connect the finished optimizer to the pipeline and CLI in the next Part B session.
+During integration, verify the L6 and L7 lines against the A4 front end and capture the final CLI screenshots.
 
 ## Notes for the other side
 
@@ -37,6 +39,8 @@ Use `tests.equivalence.run_source` to execute source through parsing and TAC gen
 B3 counts each rewritten instruction once per pass, even when both operands change. Propagation forgets constants at labels and jumps, including conditional jumps. Simplification keeps an eager operand read if a control-flow path can reach it before the name is assigned.
 
 For the report, `before` and `after` include labels. Each pass counts the instructions it rewrites or removes, accumulated across rounds. On `running.ml`, folding counted 2, propagation 5, simplification 1, branches 0 and dead code 6. An instruction can change in more than one pass, so use `before - after` for the net reduction.
+
+B5 forwards diagnostics from Part A. The current A3 checkout provides L1–L5, so the live example runs did not produce L6 or L7. B5 tests those warning paths by supplying the corresponding diagnostics at the analyzer boundary. The CLI returns exit code 1 for source errors, execution errors or a failed equivalence check, and 2 for usage or file-reading errors.
 
 ## Contract change request
 
