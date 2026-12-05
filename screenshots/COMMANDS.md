@@ -10,6 +10,7 @@ From the repository root, activate the virtual environment with the dev dependen
 | `minilang examples/unreachable.ml --tac --stats` | `04_unreachable.png` |
 | `minilang examples/errors.ml --tac --stats` | `05_errors.png` |
 | `pytest -q` | `06_tests_passing.png` |
+| `minilang-gui` (choose `running.ml`, click **Run**, and select **TAC**) | `07_gui_running.png` |
 
 `errors.ml` is expected to exit with code 1 after printing its three semantic errors.
 

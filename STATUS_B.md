@@ -39,11 +39,16 @@ Session I2-2 verified `origin/main` at `7b1e1fb` in a temporary clone outside th
 
 The installed `minilang` command printed `10`, `10`, `14`, and `3` for `running.ml`, `loop.ml`, `branch.ml`, and `unreachable.ml` respectively. All four runs passed equivalence. `errors.ml` exited with code 1 and reported L1, L3, and L4 on lines 1, 2, and 3. The six transcripts in `screenshots/outputs/` include TAC and optimization statistics for the runnable examples, the diagnostics for `errors.ml`, and an additional running example capture with the AST.
 
+Session U1 adds the `minilang-gui` Tkinter desktop interface and a display-independent `minilang.gui.analyze` adapter over the existing compiler pipeline. The GUI provides an example picker, a source editor with line numbers, diagnostic navigation, side-by-side TAC, per-pass statistics, output for both runs, and an equivalence badge. All 645 tests passed, including two Tkinter smoke tests. The installed launcher opened and closed successfully. The smoke test confirmed that `running.ml` shows 7 to 1 instructions and prints `10` in both runs.
+
 ## Next
 
 Capture the report PNGs using [the screenshot commands](screenshots/COMMANDS.md).
+The U1 checklist row gives the command and views for the desktop screenshot.
 
 ## Notes for the other side
+
+The desktop interface uses the same warning, execution, and equivalence data as the CLI. It finds the examples relative to an editable checkout or the working directory and displays a dialog when the directory is missing.
 
 CODE FREEZE: only bug fixes from now on
 

@@ -13,6 +13,7 @@ dev = ["pytest"]
 
 [project.scripts]
 minilang = "minilang.cli:main"
+minilang-gui = "minilang.gui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
