@@ -10,10 +10,11 @@ requires-python = ">=3.10"
 
 [project.optional-dependencies]
 dev = ["pytest"]
+ui = ["streamlit>=1.50"]
 
 [project.scripts]
 minilang = "minilang.cli:main"
-minilang-ui = "minilang.ui:main"
+minilang-ui = "minilang.web:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

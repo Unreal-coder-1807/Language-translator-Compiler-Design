@@ -10,10 +10,10 @@ From the repository root, activate the virtual environment with the dev dependen
 | `minilang examples/unreachable.ml --tac --stats` | `04_unreachable.png` |
 | `minilang examples/errors.ml --tac --stats` | `05_errors.png` |
 | `pytest -q` | `06_tests_passing.png` |
-| `minilang-ui` (choose `running.ml` and click **Run** in the browser) | `07_ui_running.png` |
+| `minilang-ui` (choose **running** and click **Analyze** in the browser) | `07_ui_running.png` |
 
 `errors.ml` is expected to exit with code 1 after printing its three semantic errors.
 
-For the web UI screenshot, capture the browser with the **PASSED** badge, the **TAC: 7 -> 1 instructions** summary, and the program output `10`.
+For the web UI screenshot, first run `pip install -e ".[ui]"`. Capture the browser with the **PASSED** behaviour check, **7** instructions before, **1** after, and the program output `10`.
 
 For the running example with the AST included, use `minilang examples/running.ml --tac --stats --ast`. The captured output is in [running_ast.txt](outputs/running_ast.txt).

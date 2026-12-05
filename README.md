@@ -38,17 +38,18 @@ Warnings allow execution to continue. Source errors stop compilation before TAC 
 
 ## Local web UI
 
-After the editable install above, launch the local server and open the interface in your browser.
+Install the optional Streamlit extra from the repository root, then launch the interface.
 
 ```sh
+pip install -e ".[ui]"
 minilang-ui
 ```
 
-The default URL is `http://127.0.0.1:8000/`. Use `minilang-ui --port 8080` to choose another port. Press **Ctrl+C** in the terminal to stop the server.
+The launcher opens the browser at `http://127.0.0.1:8501/`. Use `minilang-ui --port 8080` to choose another port. Press **Ctrl+C** in the terminal to stop the server.
 
-Choose `running.ml` from **Examples** and click **Run** or press **Ctrl+Enter**. With **Optimize** enabled, the summary shows **PASSED** and **TAC: 7 -> 1 instructions**. Both runs print `10` under **Program output**.
+Choose **running** from **Examples** and click **Analyze**. With **Optimize** enabled, the results show **7** instructions before, **1** after, and **PASSED** for the behaviour check. **Program output** shows `10`.
 
-Edit the source directly and click a diagnostic to highlight its line in the editor. The results show both TAC listings and how many instructions each optimization pass changed or removed.
+Edit the source and click **Analyze** again to see diagnostics with source locations and suggested fixes. The before listing strikes through removed instructions. Use **Optimization passes** for the change counts and **Source tree** to inspect the parsed program.
 
 ## Run tests
 

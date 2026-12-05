@@ -43,14 +43,16 @@ Session U1 adds the `minilang-gui` Tkinter desktop interface and a display-indep
 
 Session U2 replaces Tkinter with `minilang-ui`, a standard-library HTTP server that binds to loopback and opens the local web interface. The page provides the example picker, a line-numbered editor, clickable diagnostics, side-by-side TAC and output, and per-pass statistics. All 651 tests pass. The installed launcher opened the page in Chrome, and the HTTP tests confirmed that `running.ml` reduces from 7 to 1 instructions and prints `10` in both runs.
 
+Session U3 replaces the HTTP interface with the optional Streamlit UI. The installed `minilang-ui` command opened the page in Chrome at `127.0.0.1:8501`. The interface shows diagnostic explanations, a side-by-side TAC comparison, output, pass statistics, and the source tree. All 649 tests passed with Streamlit installed. The Streamlit smoke test confirmed that `running` reduces from 7 to 1 instructions, prints `10`, and shows `PASSED`. It also covers source errors and turning optimization off.
+
 ## Next
 
 Capture the report PNGs using [the screenshot commands](screenshots/COMMANDS.md).
-The U2 checklist row gives the command and views for the browser screenshot.
+Use the Streamlit results for the browser screenshot.
 
 ## Notes for the other side
 
-The web interface reuses the U1 analyzer adapter and the same compiler pipeline as the CLI. Wheel installs bundle the HTML page and all five source examples. Editable installs load the examples directly from the checkout.
+Install `.[ui]` to run the Streamlit interface. The CLI and `minilang.web.analysis` run with the base package. The analysis adapter reuses the compiler pipeline and keeps its diagnostic and pass names. Editable installs read the examples from the checkout. Wheel installs read the bundled examples from the installed data directory.
 
 CODE FREEZE: only bug fixes from now on
 
