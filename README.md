@@ -36,17 +36,19 @@ Equivalence check: PASSED
 
 Warnings allow execution to continue. Source errors stop compilation before TAC generation. The CLI exits with status 1 for a source error, runtime error or failed equivalence check, and status 2 for invalid arguments or a file-reading error. Two matching runtime errors pass equivalence and still produce exit status 1.
 
-## Desktop GUI
+## Local web UI
 
-After the editable install above, launch the desktop interface with Python's standard-library Tkinter and a graphical desktop.
+After the editable install above, launch the local server and open the interface in your browser.
 
 ```sh
-minilang-gui
+minilang-ui
 ```
 
-Choose `running.ml` from **Examples** and click **Run** or press **Ctrl+Enter**. With **Optimize** enabled, the **TAC** tab shows **Before (7)** and **After (1)**, and the **Output** tab shows `10` for both runs. The status bar reports whether the executions matched and shows the diagnostic totals.
+The default URL is `http://127.0.0.1:8000/`. Use `minilang-ui --port 8080` to choose another port. Press **Ctrl+C** in the terminal to stop the server.
 
-Edit the source directly, or double-click a row in **Diagnostics** to highlight its source line. The **Statistics** tab shows how many instructions each optimization pass changed or removed. Use **Clear** to reset the editor and results.
+Choose `running.ml` from **Examples** and click **Run** or press **Ctrl+Enter**. With **Optimize** enabled, the summary shows **PASSED** and **TAC: 7 -> 1 instructions**. Both runs print `10` under **Program output**.
+
+Edit the source directly and click a diagnostic to highlight its line in the editor. The results show both TAC listings and how many instructions each optimization pass changed or removed.
 
 ## Run tests
 

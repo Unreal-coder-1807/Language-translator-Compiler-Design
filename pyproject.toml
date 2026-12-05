@@ -13,10 +13,16 @@ dev = ["pytest"]
 
 [project.scripts]
 minilang = "minilang.cli:main"
-minilang-gui = "minilang.gui:main"
+minilang-ui = "minilang.ui:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+minilang = ["ui_static/index.html"]
+
+[tool.setuptools.data-files]
+"share/minilang/examples" = ["examples/*.ml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

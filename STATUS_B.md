@@ -41,14 +41,16 @@ The installed `minilang` command printed `10`, `10`, `14`, and `3` for `running.
 
 Session U1 adds the `minilang-gui` Tkinter desktop interface and a display-independent `minilang.gui.analyze` adapter over the existing compiler pipeline. The GUI provides an example picker, a source editor with line numbers, diagnostic navigation, side-by-side TAC, per-pass statistics, output for both runs, and an equivalence badge. All 645 tests passed, including two Tkinter smoke tests. The installed launcher opened and closed successfully. The smoke test confirmed that `running.ml` shows 7 to 1 instructions and prints `10` in both runs.
 
+Session U2 replaces Tkinter with `minilang-ui`, a standard-library HTTP server that binds to loopback and opens the local web interface. The page provides the example picker, a line-numbered editor, clickable diagnostics, side-by-side TAC and output, and per-pass statistics. All 651 tests pass. The installed launcher opened the page in Chrome, and the HTTP tests confirmed that `running.ml` reduces from 7 to 1 instructions and prints `10` in both runs.
+
 ## Next
 
 Capture the report PNGs using [the screenshot commands](screenshots/COMMANDS.md).
-The U1 checklist row gives the command and views for the desktop screenshot.
+The U2 checklist row gives the command and views for the browser screenshot.
 
 ## Notes for the other side
 
-The desktop interface uses the same warning, execution, and equivalence data as the CLI. It finds the examples relative to an editable checkout or the working directory and displays a dialog when the directory is missing.
+The web interface reuses the U1 analyzer adapter and the same compiler pipeline as the CLI. Wheel installs bundle the HTML page and all five source examples. Editable installs load the examples directly from the checkout.
 
 CODE FREEZE: only bug fixes from now on
 
